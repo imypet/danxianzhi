@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单先知 · 北京网约车需求预测</title>
+<style>
+  :root{
+    --canvas:#0b0f14;
+    --surface:#131a22;
+    --surface-2:#1b242f;
+    --surface-3:#232e3b;
+    --line:#2a3543;
+    --line-soft:#1f2937;
+    --ink:#e9eff6;
+    --ink-2:#94a3b4;
+    --ink-3:#5d6b7c;
+    --hot:#f2545b;
+    --warm:#fb8b24;
+    --mid:#e3b23c;
+    --low:#3fb37f;
+    --accent:#fb8b24;
+    --accent-ink:#1a1207;
+    --focus:#6fb3ff;
+    --radius:10px;
+    --radius-sm:7px;
+    --pad:clamp(14px,2.2vw,26px);
+    --font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--canvas);
+    color:var(--ink);
+    font-family:var(--font);
+    font-size:16px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  h1,h2,h3{margin:0;line-height:1.3;font-weight:650;letter-spacing:-0.01em;}
+  p{margin:0;}
+  button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer;}
+  :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px;}
+
+  .wrap{
+    max-width:1440px;
+    margin:0 auto;
+    padding:0 var(--pad) 48px;
+  }
+
+  /* ---------- 顶部 ---------- */
+  .top{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:12px 24px;
+    padding:22px 0 18px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .brand{display:flex;align-items:center;gap:13px;}
+  .mark{
+    width:44px;height:44px;
+    display:grid;place-items:center;
+    background:linear-gradient(150deg,var(--warm),#e2542e);
+    color:#150d05;
+    font-weight:800;
+    font-size:20px;
+    border-radius:11px;
+    letter-spacing:0;
+    flex:none;
+  }
+  .brand h1{font-size:clamp(20px,2.4vw,26px);}
+  .sub{
+    font-size:13px;
+    color:var(--ink-2);
+    letter-spacing:0.04em;
+    margin-top:1px;
+  }
+  .src{
+    font-size:12px;
+    color:var(--ink-3);
+    max-width:420px;
+    line-height:1.5;
+    padding-bottom:3px;
+  }
+  .src strong{color:var(--ink-2);font-weight:600;}
+
+  /* ---------- 控制条 ---------- */
+  .controls{
+    display:flex;
+    flex-direction:column;
+    gap:11px;
+    padding:16px 0 0;
+  }
+  .ctrl-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-width:0;
+  }
+  .ctrl-label{
+    font-size:12px;
+    color:var(--ink-3);
+    letter-spacing:0.08em;
+    flex:none;
+    width:38px;
+  }
+  .strip{
+    display:flex;
+    gap:6px;
+    overflow-x:auto;
+    padding-bottom:4px;
+    scrollbar-width:thin;
+    min-width:0;
+    flex:1;
+  }
+  .strip::-webkit-scrollbar{height:4px;}
+  .strip::-webkit-scrollbar-thumb{background:var(--line);border-radius:2px;}
+
+  .chip{
+    flex:none;
+    background:var(--surface);
+    border:1px solid var(--line);
+    color:var(--ink-2);
+    border-radius:var(--radius-sm);
+    padding:7px 13px;
+    font-size:13.5px;
+    line-height:1.3;
+    transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+    white-space:nowrap;
+  }
+  .chip:hover{background:var(--surface-2);color:var(--ink);}
+  .chip:active{transform:scale(.97);}
+  .chip[aria-pressed="true"]{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:var(--accent-ink);
+    font-weight:650;
+  }
+  .chip .dow{font-size:11px;opacity:.75;margin-left:3px;}
+
+  /* ---------- 主工作区 ---------- */
+  .workspace{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(290px,340px);
+    gap:18px;
+    margin-top:18px;
+    align-items:start;
+  }
+  @media (max-width:900px){
+    .workspace{grid-template-columns:1fr;}
+  }
+
+  .map-panel{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:10px;
+    position:relative;
+    min-width:0;
+  }
+  svg#map{display:block;width:100%;height:auto;border-radius:var(--radius-sm);background:#0d131a;}
+  @media (max-width:640px){
+    #labels text{font-size:19px;}
+    #rings text{font-size:16px;}
+    .map-note{font-size:11px;top:14px;left:14px;padding:5px 8px;}
+  }
+
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px 16px;
+    padding:10px 4px 2px;
+    font-size:12px;
+    color:var(--ink-2);
+  }
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;}
+
+  .map-note{
+    position:absolute;
+    top:20px;left:20px;
+    background:rgba(11,15,20,.82);
+    border:1px solid var(--line);
+    border-radius:var(--radius-sm);
+    padding:6px 10px;
+    font-size:12px;
+    color:var(--ink-2);
+    backdrop-filter:blur(4px);
+    pointer-events:none;
+  }
+
+  /* ---------- 侧栏 ---------- */
+  .side{display:flex;flex-direction:column;gap:14px;min-width:0;}
+
+  .block{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:15px 16px 16px;
+  }
+  .block h2{
+    font-size:13px;
+    color:var(--ink-3);
+    letter-spacing:0.1em;
+    font-weight:600;
+    margin-bottom:12px;
+  }
+
+  .origin{
+    display:flex;align-items:center;gap:8px;
+    margin:-2px 0 11px;
+  }
+  .origin label{font-size:12px;color:var(--ink-3);flex:none;}
+  .field-sm{padding:6px 9px;font-size:13px;flex:1;min-width:0;}
+
+  .rank-hint{
+    font-size:11.5px;
+    color:var(--ink-3);
+    margin:-6px 0 8px;
+    letter-spacing:0.02em;
+  }
+  ol.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
+  ol.rank li{
+    display:grid;
+    grid-template-columns:20px minmax(0,1fr) auto;
+    align-items:center;
+    gap:9px;
+    padding:8px 4px;
+    border-bottom:1px solid var(--line-soft);
+    font-size:14px;
+  }
+  ol.rank li:last-child{border-bottom:none;}
+  ol.rank .idx{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-3);
+    text-align:right;
+  }
+  ol.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  ol.rank .nm small{color:var(--ink-3);font-size:11.5px;margin-left:5px;}
+  .score{
+    font-family:var(--mono);
+    font-size:12.5px;
+    font-weight:600;
+    padding:2px 7px;
+    border-radius:20px;
+    min-width:38px;
+    text-align:center;
+  }
+  .score.hot{background:rgba(242,84,91,.16);color:#ff8b90;}
+  .score.warm{background:rgba(251,139,36,.16);color:#ffb066;}
+  .score.mid{background:rgba(227,178,60,.15);color:#e8c775;}
+  .score.low{background:rgba(63,179,127,.14);color:#6fd0a2;}
+
+  ul.events{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;}
+  ul.events li{
+    font-size:13.5px;
+    line-height:1.5;
+    padding-left:13px;
+    position:relative;
+    color:var(--ink-2);
+  }
+  ul.events li::before{
+    content:"";
+    position:absolute;
+    left:0;top:8px;
+    width:5px;height:5px;
+    border-radius:50%;
+    background:var(--warm);
+  }
+  ul.events li strong{color:var(--ink);font-weight:600;}
+  ul.events li.calm::before{background:var(--ink-3);}
+
+  .add-form{display:flex;flex-direction:column;gap:8px;}
+  .add-form label{font-size:12px;color:var(--ink-3);}
+  .field{
+    width:100%;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:var(--radius-sm);
+    padding:8px 10px;
+    font-family:inherit;
+    font-size:13.5px;
+  }
+  .field:focus{border-color:var(--accent);outline:none;}
+  .btn-add{
+    background:var(--surface-3);
+    border:1px solid var(--line);
+    border-radius:var(--radius-sm);
+    padding:8px 12px;
+    font-size:13.5px;
+    color:var(--ink);
+    transition:background .16s ease,border-color .16s ease;
+  }
+  .btn-add:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+  .btn-add:disabled{opacity:.4;cursor:not-allowed;}
+  .btn-add:disabled:hover{background:var(--surface-3);border-color:var(--line);color:var(--ink);}
+
+  .custom-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+  .tag{
+    display:inline-flex;align-items:center;gap:6px;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:3px 6px 3px 10px;
+    font-size:12px;
+    color:var(--ink-2);
+  }
+  .tag button{
+    background:none;border:none;
+    color:var(--ink-3);
+    font-size:15px;
+    line-height:1;
+    padding:2px 4px;
+  }
+  .tag button:hover{color:var(--hot);}
+
+  /* ---------- 底部说明 ---------- */
+  details.about{
+    margin-top:22px;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:0;
+  }
+  details.about summary{
+    padding:14px 16px;
+    font-size:13.5px;
+    color:var(--ink-2);
+    cursor:pointer;
+    list-style:none;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  details.about summary::-webkit-details-marker{display:none;}
+  details.about summary::before{
+    content:"＋";
+    color:var(--accent);
+    font-size:14px;
+    font-weight:600;
+  }
+  details.about[open] summary::before{content:"－";}
+  .about-body{
+    padding:0 16px 18px;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+    gap:16px 28px;
+    font-size:13.5px;
+    color:var(--ink-2);
+    line-height:1.65;
+  }
+  .about-body h3{
+    font-size:12px;
+    color:var(--ink-3);
+    letter-spacing:0.08em;
+    font-weight:600;
+    margin-bottom:6px;
+  }
+  .about-body p + p{margin-top:6px;}
+  .about-body code{
+    font-family:var(--mono);
+    font-size:12px;
+    background:var(--surface-2);
+    padding:1px 5px;
+    border-radius:4px;
+    color:var(--ink);
+  }
+
+  footer.foot{
+    margin-top:20px;
+    padding-top:16px;
+    border-top:1px solid var(--line-soft);
+    font-size:12px;
+    color:var(--ink-3);
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px 20px;
+    justify-content:space-between;
+  }
+
+  @media print{
+    body{background:#fff;color:#111;}
+    svg#map{background:#fff;}
+    .score.hot,.score.warm,.score.mid,.score.low{background:none;color:#111;border:1px solid #999;}
+    .map-note{background:#fff;border-color:#ccc;color:#333;}
+    .rank-hint{color:#666;}
+    .top,.block,.map-panel,details.about{background:#fff;border-color:#ccc;}
+    .src,.ctrl-label,.about-body,.legend{color:#444;}
+    .chip{background:#fff;border-color:#bbb;color:#222;}
+    .chip[aria-pressed="true"]{background:#eee;color:#000;border-color:#000;}
+    .map-panel,details.about{break-inside:avoid;}
+    footer.foot{color:#555;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;animation:none !important;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">单</span>
+      <div>
+        <h1>单先知</h1>
+        <p class="sub">北京 · 网约车需求预测</p>
+      </div>
+    </div>
+    <p class="src"><strong>预测，不是实时单量。</strong>基于公开事件日历、交通枢纽到发规律、天气与城市地理推演，不接入任何平台订单数据。</p>
+  </header>
+
+  <main>
+
+    <noscript>
+      <p style="padding:14px 16px;margin:0 0 14px;background:#1b242f;border:1px solid #2a3543;border-radius:10px;font-size:14px;color:#e9eff6;">
+        这个预测需要 JavaScript 才能运行。请在浏览器设置中允许脚本后刷新页面。
+      </p>
+    </noscript>
+
+    <section class="controls" aria-label="筛选条件">
+      <div class="ctrl-row">
+        <span class="ctrl-label">日期</span>
+        <div class="strip" id="dateStrip" role="group" aria-label="选择日期"></div>
+      </div>
+      <div class="ctrl-row">
+        <span class="ctrl-label">时段</span>
+        <div class="strip" id="slotStrip" role="group" aria-label="选择时段"></div>
+      </div>
+      <div class="ctrl-row">
+        <span class="ctrl-label">天气</span>
+        <div class="strip" id="weatherStrip" role="group" aria-label="选择天气"></div>
+      </div>
+    </section>
+
+    <div class="workspace">
+
+      <section class="map-panel" aria-label="需求分布地图">
+        <div class="map-note" id="mapNote">早高峰 06:00–09:00 · 晴</div>
+        <svg id="map" viewBox="0 0 800 760" role="img" aria-labelledby="mapTitle mapDesc">
+          <title id="mapTitle">北京网约车需求分布</title>
+          <desc id="mapDesc">按所选日期、时段与天气，用圆点大小和颜色表示各区域的需求强度，圆点越大越红表示越可能爆单。</desc>
+          <defs>
+            <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fb8b24" stop-opacity=".28"/>
+              <stop offset="100%" stop-color="#fb8b24" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g id="rings" aria-hidden="true"></g>
+          <g id="dots"></g>
+          <g id="labels" aria-hidden="true"></g>
+        </svg>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--hot)"></i>爆单（75+）</span>
+          <span><i class="dot" style="background:var(--warm)"></i>偏热（50–74）</span>
+          <span><i class="dot" style="background:var(--mid)"></i>一般（30–49）</span>
+          <span><i class="dot" style="background:var(--low)"></i>偏冷（30 以下）</span>
+        </div>
+      </section>
+
+      <aside class="side">
+
+        <section class="block">
+          <h2>这个时段去哪</h2>
+          <div class="origin">
+            <label for="startSel">我在</label>
+            <select class="field field-sm" id="startSel">
+              <option value="">不限位置（只看需求密度）</option>
+            </select>
+          </div>
+          <p class="rank-hint" id="rankHint">按需求密度排序</p>
+          <ol class="rank" id="rankList"></ol>
+        </section>
+
+        <section class="block">
+          <h2>今日变量</h2>
+          <ul class="events" id="eventList"></ul>
+        </section>
+
+        <section class="block">
+          <h2>补充你看到的活动</h2>
+          <div class="add-form">
+            <label for="evType">活动类型</label>
+            <select class="field" id="evType">
+              <option value="show">演唱会 / 演出</option>
+              <option value="sport">体育赛事</option>
+              <option value="expo">大型展会 / 会议</option>
+              <option value="exam">考试 / 集中活动</option>
+            </select>
+            <label for="evPlace">地点</label>
+            <select class="field" id="evPlace"></select>
+            <button class="btn-add" id="btnAdd" type="button">加到今天</button>
+            <div class="custom-tags" id="customTags"></div>
+          </div>
+        </section>
+
+      </aside>
+    </div>
+
+    <details class="about">
+      <summary>这个预测是怎么算的，以及它做不到什么</summary>
+      <div class="about-body">
+        <div>
+          <h3>解决什么问题</h3>
+          <p>网约车司机只能被动接单，平台的热力图只告诉司机「现在哪里单多」。这个工具想做的是另一件事：告诉司机<strong>接下来两三个小时，哪里可能单多</strong>，好让他提前空驶过去，而不是在冷区干等。</p>
+          <p>需求不是随机的，是被事件驱动的——考试散场、演唱会结束、航班落地、下雨。这些事件的时间地点是公开的，可以提前算出来。</p>
+        </div>
+        <div>
+          <h3>数据从哪来</h3>
+          <p>四类公开信息：<code>事件日历</code>（四六级、考研、节假日规律）、<code>交通枢纽到发</code>（机场与火车站的高峰时段）、<code>天气</code>（雨雪对需求的加权）、<code>城市地理</code>（枢纽、高校、场馆、商圈、居住区的位置与常态需求强度）。</p>
+          <p>所有点位坐标按经纬度投影到示意地图上，环路仅作方位参照，不是精确底图。</p>
+        </div>
+        <div>
+          <h3>为什么不做实时单量</h3>
+          <p>实时呼叫位置只在平台内部，滴滴、高德、T3 均不对外开放；爬取既违反用户协议，也涉及位置信息的合规风险。更现实的是，平台自己就在做热力图，第三方拿不到数据就没有胜算。</p>
+          <p>所以这里换了个切法：<strong>不预测「现在」，只预测「接下来」</strong>。这是平台不会替司机做的事。</p>
+        </div>
+        <div>
+          <h3>已知局限</h3>
+          <p>评分是相对强度，不是绝对单量；事件库覆盖的是规律型事件，临时性活动需要司机自己补录；区域粒度到点位级别，不代表整片街区。真实上线还需要接入实时的航班、列车、天气接口，并用历史订单校准权重。</p>
+        </div>
+      </div>
+    </details>
+
+  </main>
+
+  <footer class="foot">
+    <span>单先知 · 北京 · 演示版</span>
+    <span>预测结果仅作参考，实际接单请以平台信息为准</span>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  try{
+
+    /* ============ 数据层 ============ */
+
+    // 地图投影范围：经度 116.00–116.75，纬度 39.45–40.25
+    var MAP = { lng0:116.00, lng1:116.75, lat0:39.45, lat1:40.25, w:800, h:760 };
+    function px(lng){ return (lng - MAP.lng0) / (MAP.lng1 - MAP.lng0) * MAP.w; }
+    function py(lat){ return (MAP.lat1 - lat) / (MAP.lat1 - MAP.lat0) * MAP.h; }
+
+    // 类型：hub 交通枢纽 / campus 高校 / venue 场馆 / business 商圈办公 / living 居住区
+    var POIS = [
+      // 交通枢纽：单笔大但等单久，单位时间强度中等偏上
+      {n:'首都机场 T3', t:'hub', lat:40.0525, lng:116.6103, w:72},
+      {n:'首都机场 T2', t:'hub', lat:40.0801, lng:116.5846, w:65},
+      {n:'大兴机场', t:'hub', lat:39.5098, lng:116.4105, w:70},
+      {n:'北京南站', t:'hub', lat:39.8650, lng:116.3786, w:78},
+      {n:'北京西站', t:'hub', lat:39.8949, lng:116.3225, w:74},
+      {n:'北京站', t:'hub', lat:39.9027, lng:116.4270, w:68},
+      {n:'北京朝阳站', t:'hub', lat:39.9450, lng:116.5090, w:60},
+      {n:'北京北站', t:'hub', lat:39.9485, lng:116.3535, w:52},
+      {n:'清河站', t:'hub', lat:40.0340, lng:116.3110, w:58},
+
+      // 高校
+      {n:'北京大学', t:'campus', lat:39.9925, lng:116.3059, w:62},
+      {n:'清华大学', t:'campus', lat:40.0000, lng:116.3264, w:64},
+      {n:'中国人民大学', t:'campus', lat:39.9705, lng:116.3200, w:60},
+      {n:'北京航空航天大学', t:'campus', lat:39.9800, lng:116.3480, w:58},
+      {n:'北京师范大学', t:'campus', lat:39.9620, lng:116.3660, w:56},
+      {n:'北京邮电大学', t:'campus', lat:39.9630, lng:116.3600, w:54},
+      {n:'中国传媒大学', t:'campus', lat:39.9120, lng:116.5560, w:55},
+      {n:'中央财经大学', t:'campus', lat:39.9580, lng:116.3420, w:52},
+      {n:'对外经济贸易大学', t:'campus', lat:39.9800, lng:116.4280, w:53},
+      {n:'北京理工大学', t:'campus', lat:39.9600, lng:116.3200, w:54},
+      {n:'首都师范大学', t:'campus', lat:39.9370, lng:116.3080, w:50},
+      {n:'北京工业大学', t:'campus', lat:39.8740, lng:116.4800, w:52},
+      {n:'中国农业大学', t:'campus', lat:40.0030, lng:116.3500, w:50},
+      {n:'北京交通大学', t:'campus', lat:39.9500, lng:116.3400, w:52},
+
+      // 场馆：平时冷，有活动时爆
+      {n:'国家体育场·鸟巢', t:'venue', lat:39.9928, lng:116.3964, w:66},
+      {n:'工人体育场', t:'venue', lat:39.9310, lng:116.4470, w:64},
+      {n:'五棵松体育馆', t:'venue', lat:39.9070, lng:116.2760, w:62},
+      {n:'首都体育馆', t:'venue', lat:39.9370, lng:116.3280, w:56},
+      {n:'国家体育馆', t:'venue', lat:39.9970, lng:116.3900, w:58},
+      {n:'国家大剧院', t:'venue', lat:39.9035, lng:116.3830, w:54},
+      {n:'北京展览馆', t:'venue', lat:39.9400, lng:116.3400, w:52},
+      {n:'国际展览中心新馆', t:'venue', lat:40.0800, lng:116.5500, w:60},
+      {n:'国家会议中心', t:'venue', lat:40.0030, lng:116.3880, w:62},
+      {n:'天桥艺术中心', t:'venue', lat:39.8840, lng:116.3940, w:50},
+
+      // 商圈与办公：高频短途，流水主力
+      {n:'国贸 CBD', t:'business', lat:39.9087, lng:116.4600, w:80},
+      {n:'中关村', t:'business', lat:39.9840, lng:116.3100, w:74},
+      {n:'望京', t:'business', lat:40.0000, lng:116.4700, w:72},
+      {n:'三里屯', t:'business', lat:39.9370, lng:116.4550, w:70},
+      {n:'西二旗', t:'business', lat:40.0530, lng:116.2900, w:68},
+      {n:'亦庄', t:'business', lat:39.7950, lng:116.5060, w:60},
+      {n:'金融街', t:'business', lat:39.9150, lng:116.3600, w:70},
+      {n:'王府井', t:'business', lat:39.9150, lng:116.4100, w:68},
+
+      // 居住与综合：早晚通勤潮汐
+      {n:'回龙观', t:'living', lat:40.0780, lng:116.3400, w:70},
+      {n:'天通苑', t:'living', lat:40.0730, lng:116.4180, w:72},
+      {n:'通州梨园', t:'living', lat:39.8800, lng:116.6700, w:58},
+      {n:'大兴黄村', t:'living', lat:39.7300, lng:116.3400, w:52},
+      {n:'石景山鲁谷', t:'living', lat:39.9060, lng:116.2130, w:50}
+    ];
+
+    var TYPE_LABEL = {hub:'枢纽', campus:'高校', venue:'场馆', business:'商圈', living:'居住'};
+
+    // 时段划分
+    var SLOTS = [
+      {id:'n0', label:'00–06', name:'深夜'},
+      {id:'n1', label:'06–09', name:'早高峰'},
+      {id:'n2', label:'09–12', name:'上午'},
+      {id:'n3', label:'12–14', name:'午间'},
+      {id:'n4', label:'14–17', name:'下午'},
+      {id:'n5', label:'17–20', name:'晚高峰'},
+      {id:'n6', label:'20–24', name:'夜间'}
+    ];
+
+    // 各类型在各时段的需求权重
+    var TIME_MATRIX = {
+      hub:      [0.40, 0.90, 0.65, 0.55, 0.62, 0.95, 0.90],
+      campus:   [0.12, 0.78, 0.52, 0.45, 0.48, 0.58, 0.72],
+      venue:    [0.18, 0.12, 0.16, 0.22, 0.32, 0.45, 0.38],
+      business: [0.18, 0.82, 0.72, 0.58, 0.58, 1.00, 0.62],
+      living:   [0.28, 0.95, 0.48, 0.46, 0.52, 0.88, 0.72]
+    };
+
+    // 雨雪不是简单放大，而是改变需求结构：
+    // 枢纽与居住区上抬（不愿步行、赶车更依赖打车），商圈下降（懒得出门）
+    var WEATHERS = [
+      {id:'clear', label:'晴', byType:{hub:1.00, campus:1.00, venue:1.00, business:1.00, living:1.00}},
+      {id:'rain',  label:'雨', byType:{hub:1.55, campus:1.25, venue:1.10, business:1.12, living:1.42}},
+      {id:'snow',  label:'雪', byType:{hub:1.28, campus:1.30, venue:0.92, business:0.94, living:1.90}}
+    ];
+
+    // 固定节假日（规律型，可推算）
+    var HOLIDAYS = {
+      '2027-01-01':{label:'元旦假期首日', type:'holiday'},
+      '2027-01-02':{label:'元旦假期', type:'holiday'},
+      '2027-01-03':{label:'元旦假期末日·返程', type:'holiday'},
+      '2027-02-04':{label:'春节前夜·离京高峰', type:'prefestival'},
+      '2027-02-05':{label:'除夕', type:'holiday'},
+      '2027-02-06':{label:'春节', type:'holiday'},
+      '2027-02-11':{label:'春节假期末日·返程', type:'holiday'},
+      '2027-05-01':{label:'劳动节假期首日', type:'holiday'},
+      '2027-05-05':{label:'劳动节假期末日·返程', type:'holiday'},
+      '2027-10-01':{label:'国庆假期首日', type:'holiday'},
+      '2027-10-07':{label:'国庆假期末日·返程', type:'holiday'}
+    };
+
+    var CUSTOM_TYPES = {
+      show:{label:'演唱会/演出', mult:3.20},
+      sport:{label:'体育赛事', mult:2.80},
+      expo:{label:'大型展会', mult:2.20},
+      exam:{label:'考试/集中活动', mult:2.40}
+    };
+
+    /* ============ 状态 ============ */
+
+    // 按当前时刻落到对应时段，打开就是此刻
+    function currentSlotIndex(){
+      var h = new Date().getHours();
+      if(h < 6) return 0;
+      if(h < 9) return 1;
+      if(h < 12) return 2;
+      if(h < 14) return 3;
+      if(h < 17) return 4;
+      if(h < 20) return 5;
+      return 6;
+    }
+
+    var state = {
+      dayOffset: 0,
+      slotIndex: currentSlotIndex(),
+      weather: 'clear',
+      customEvents: []   // {date, place, type}
+    };
+    var selectedPoi = null;
+    var startPoint = null;
+
+    /* ============ 日期工具 ============ */
+
+    var DOW = ['日','一','二','三','四','五','六'];
+
+    function startOfToday(){
+      var d = new Date();
+      d.setHours(0,0,0,0);
+      return d;
+    }
+    function dateAt(offset){
+      var d = startOfToday();
+      d.setDate(d.getDate() + offset);
+      return d;
+    }
+    function dateKey(d){
+      var m = ('0' + (d.getMonth()+1)).slice(-2);
+      var day = ('0' + d.getDate()).slice(-2);
+      return d.getFullYear() + '-' + m + '-' + day;
+    }
+
+    // 四六级：每年 6 月、12 月的第三个周六
+    function isCET(d){
+      var m = d.getMonth() + 1;
+      if(m !== 6 && m !== 12) return false;
+      if(d.getDay() !== 6) return false;
+      var dom = d.getDate();
+      return dom >= 15 && dom <= 21;
+    }
+
+    /* ============ 事件层 ============ */
+
+    function getEvents(d){
+      var key = dateKey(d);
+      var out = [];
+
+      if(HOLIDAYS[key]){
+        out.push({label:HOLIDAYS[key].label, type:HOLIDAYS[key].type, note:'枢纽到发与跨城出行集中'});
+      }
+      if(isCET(d)){
+        out.push({label:'四六级考试日', type:'cet', note:'上午开考前与中午散场，高校周边集中'});
+      }
+      var dow = d.getDay();
+      if(dow === 5){
+        out.push({label:'周五晚高峰', type:'friday', note:'商圈、场馆、餐饮区打车需求上抬'});
+      }
+      if(dow === 1){
+        out.push({label:'周一早高峰', type:'monday', note:'办公区集中到达'});
+      }
+      if(dow === 0 || dow === 6){
+        out.push({label:'周末', type:'weekend', note:'商圈与场馆活跃，通勤需求下降'});
+      }
+
+      // 用户补充
+      state.customEvents.forEach(function(ce){
+        if(ce.date === key){
+          out.push({label:CUSTOM_TYPES[ce.type].label + ' · ' + ce.place, type:'custom', customType:ce.type, place:ce.place, note:'由你补充，已计入该点位权重'});
+        }
+      });
+
+      return out;
+    }
+
+    /* ============ 距离与折算 ============ */
+
+    function distKm(a, b){
+      var dLat = (a.lat - b.lat) * 111;
+      var dLng = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180);
+      return Math.sqrt(dLat * dLat + dLng * dLng);
+    }
+
+    // 距离越远，同样的需求密度越不值得跑
+    function rankRows(scored){
+      if(!startPoint){
+        return scored.map(function(r){
+          return {poi:r.poi, score:r.score, level:r.level, dist:null, value:r.score};
+        });
+      }
+      var sp = POIS.filter(function(p){ return p.n === startPoint; })[0];
+      if(!sp){
+        return scored.map(function(r){
+          return {poi:r.poi, score:r.score, level:r.level, dist:null, value:r.score};
+        });
+      }
+      return scored.filter(function(r){
+        return r.poi.n !== startPoint;
+      }).map(function(r){
+        var d = distKm(sp, r.poi);
+        var decay = 1 - 0.5 * Math.min(d / 30, 1);
+        return {poi:r.poi, score:r.score, level:r.level, dist:d, value:r.score * decay};
+      }).sort(function(a,b){ return b.value - a.value; });
+    }
+
+    /* ============ 评分引擎 ============ */
+
+    function scoreAll(d, slotIdx, weatherId){
+      var events = getEvents(d);
+      var wx = null;
+      WEATHERS.forEach(function(w){ if(w.id === weatherId) wx = w; });
+      if(!wx) wx = WEATHERS[0];
+
+      var hasCET = events.some(function(e){ return e.type === 'cet'; });
+      var hasHoliday = events.some(function(e){ return e.type === 'holiday'; });
+      var hasPre = events.some(function(e){ return e.type === 'prefestival'; });
+      var isFri = events.some(function(e){ return e.type === 'friday'; });
+      var isMon = events.some(function(e){ return e.type === 'monday'; });
+      var isWeekend = events.some(function(e){ return e.type === 'weekend'; });
+      var key = dateKey(d);
+
+      var rows = POIS.map(function(p){
+        var s = p.w * TIME_MATRIX[p.t][slotIdx];
+
+        // 规律型事件
+        if(hasCET && p.t === 'campus'){
+          // 开考前入场、上午散场、午间转场，是三段最集中的需求
+          s *= (slotIdx === 1 ? 2.40 : slotIdx === 2 ? 2.20 : slotIdx === 3 ? 1.85 : 1.35);
+        }
+        if(hasHoliday && p.t === 'hub'){
+          s *= 1.35;
+        }
+        if(hasPre && (p.t === 'business' || p.t === 'venue')){
+          s *= 1.20;
+        }
+        if(isFri && (p.t === 'business' || p.t === 'venue')){
+          s *= 1.15;
+        }
+        if(isMon && p.t === 'business'){
+          s *= 1.12;
+        }
+        if(isWeekend){
+          if(p.t === 'business') s *= 0.86;
+          if(p.t === 'venue') s *= 1.12;
+        }
+
+        // 用户补充的事件
+        state.customEvents.forEach(function(ce){
+          if(ce.date === key && ce.place === p.n){
+            var conf = CUSTOM_TYPES[ce.type];
+            // 演出赛事集中在傍晚与夜间：散场最强，开场前次之，其余时段只是铺垫
+            var boost = conf.mult;
+            if(ce.type === 'show' || ce.type === 'sport'){
+              boost = slotIdx >= 5 ? conf.mult : (slotIdx === 4 ? conf.mult * 0.45 : conf.mult * 0.18);
+            }
+            s *= boost;
+          }
+        });
+
+        // 天气：按类型分别加权
+        s *= wx.byType[p.t];
+
+        return {poi:p, raw:s};
+      });
+
+      var max = 0;
+      rows.forEach(function(r){ if(r.raw > max) max = r.raw; });
+
+      return rows.map(function(r){
+        var score = max > 0 ? Math.round(r.raw / max * 100) : 0;
+        var level = score >= 75 ? 'hot' : score >= 50 ? 'warm' : score >= 30 ? 'mid' : 'low';
+        return {poi:r.poi, score:score, level:level};
+      }).sort(function(a,b){ return b.score - a.score; });
+    }
+
+    /* ============ 渲染：控制条 ============ */
+
+    var dateStrip = document.getElementById('dateStrip');
+    var slotStrip = document.getElementById('slotStrip');
+    var weatherStrip = document.getElementById('weatherStrip');
+
+    function buildControls(){
+      // 日期：今天起 7 天
+      for(var i = 0; i < 7; i++){
+        (function(idx){
+          var d = dateAt(idx);
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'chip';
+          b.setAttribute('aria-pressed', idx === state.dayOffset ? 'true' : 'false');
+          var tag = idx === 0 ? '今天' : (idx === 1 ? '明天' : (d.getMonth()+1) + '/' + d.getDate());
+          b.innerHTML = tag + '<span class="dow">周' + DOW[d.getDay()] + '</span>';
+          b.addEventListener('click', function(){
+            state.dayOffset = idx;
+            syncPressed(dateStrip, idx);
+            render();
+          });
+          dateStrip.appendChild(b);
+        })(i);
+      }
+
+      // 时段
+      SLOTS.forEach(function(s, idx){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.setAttribute('aria-pressed', idx === state.slotIndex ? 'true' : 'false');
+        b.innerHTML = s.label + '<span class="dow">' + s.name + '</span>';
+        b.addEventListener('click', function(){
+          state.slotIndex = idx;
+          syncPressed(slotStrip, idx);
+          render();
+        });
+        slotStrip.appendChild(b);
+      });
+
+      // 天气
+      WEATHERS.forEach(function(w, idx){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.setAttribute('aria-pressed', w.id === state.weather ? 'true' : 'false');
+        b.textContent = w.label;
+        b.addEventListener('click', function(){
+          state.weather = w.id;
+          syncPressed(weatherStrip, idx);
+          render();
+        });
+        weatherStrip.appendChild(b);
+      });
+    }
+
+    function syncPressed(strip, activeIdx){
+      var kids = strip.children;
+      for(var i = 0; i < kids.length; i++){
+        kids[i].setAttribute('aria-pressed', i === activeIdx ? 'true' : 'false');
+      }
+    }
+
+    /* ============ 渲染：地图 ============ */
+
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var gRings = document.getElementById('rings');
+    var gDots = document.getElementById('dots');
+    var gLabels = document.getElementById('labels');
+
+    // 环路示意：以二环中心为圆心
+    var CENTER = { x: px(116.42), y: py(39.93) };
+    var RINGS = [
+      {rx:43,  ry:40,  label:'二环'},
+      {rx:64,  ry:60,  label:'三环'},
+      {rx:94,  ry:88,  label:'四环'},
+      {rx:128, ry:120, label:'五环'},
+      {rx:193, ry:181, label:'六环'}
+    ];
+
+    function drawBase(){
+      gRings.innerHTML = '';
+      RINGS.forEach(function(r){
+        var el = document.createElementNS(svgNS, 'ellipse');
+        el.setAttribute('cx', CENTER.x);
+        el.setAttribute('cy', CENTER.y);
+        el.setAttribute('rx', r.rx);
+        el.setAttribute('ry', r.ry);
+        el.setAttribute('fill', 'none');
+        el.setAttribute('stroke', '#26333f');
+        el.setAttribute('stroke-width', '1');
+        el.setAttribute('stroke-dasharray', '3 5');
+        gRings.appendChild(el);
+
+        var t = document.createElementNS(svgNS, 'text');
+        t.setAttribute('x', CENTER.x + r.rx * 0.72);
+        t.setAttribute('y', CENTER.y - r.ry * 0.72);
+        t.setAttribute('fill', '#465a6c');
+        t.setAttribute('font-size', '11');
+        t.setAttribute('font-family', 'system-ui, sans-serif');
+        t.textContent = r.label;
+        gRings.appendChild(t);
+      });
+
+      // 方位
+      var dirs = [
+        {x:CENTER.x, y:22,  t:'北'},
+        {x:CENTER.x, y:748, t:'南'},
+        {x:14,       y:CENTER.y, t:'西'},
+        {x:786,      y:CENTER.y, t:'东'}
+      ];
+      dirs.forEach(function(d){
+        var t = document.createElementNS(svgNS, 'text');
+        t.setAttribute('x', d.x);
+        t.setAttribute('y', d.y);
+        t.setAttribute('fill', '#4d5f70');
+        t.setAttribute('font-size', '12');
+        t.setAttribute('text-anchor', 'middle');
+        t.setAttribute('font-family', 'system-ui, sans-serif');
+        t.textContent = d.t;
+        gRings.appendChild(t);
+      });
+    }
+
+    var LEVEL_COLOR = {
+      hot:'#f2545b',
+      warm:'#fb8b24',
+      mid:'#e3b23c',
+      low:'#3fb37f'
+    };
+
+    function drawDots(scored){
+      gDots.innerHTML = '';
+      gLabels.innerHTML = '';
+
+      // 低分先画，高分后画，保证热区在上层；选中点始终在最上层
+      var ordered = scored.slice().sort(function(a,b){
+        if(a.poi.n === selectedPoi) return 1;
+        if(b.poi.n === selectedPoi) return -1;
+        return a.score - b.score;
+      });
+
+      ordered.forEach(function(row){
+        var p = row.poi;
+        var cx = px(p.lng);
+        var cy = py(p.lat);
+        var narrow = window.innerWidth < 640;
+        var r = (narrow ? 8 : 5) + (row.score / 100) * (narrow ? 17 : 13);
+
+        if(row.score >= 75){
+          var halo = document.createElementNS(svgNS, 'circle');
+          halo.setAttribute('cx', cx);
+          halo.setAttribute('cy', cy);
+          halo.setAttribute('r', r * 2.2);
+          halo.setAttribute('fill', 'url(#glow)');
+          gDots.appendChild(halo);
+        }
+
+        var c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('cx', cx);
+        c.setAttribute('cy', cy);
+        c.setAttribute('r', r);
+        c.setAttribute('fill', LEVEL_COLOR[row.level]);
+        c.setAttribute('fill-opacity', row.score >= 50 ? '0.88' : '0.55');
+        c.setAttribute('stroke', '#0b0f14');
+        c.setAttribute('stroke-width', '1.5');
+        c.setAttribute('tabindex', '0');
+        c.setAttribute('role', 'img');
+        c.setAttribute('aria-label', p.n + '，' + TYPE_LABEL[p.t] + '，需求指数 ' + row.score);
+        c.style.cursor = 'pointer';
+        c.style.transition = 'r .3s ease, fill-opacity .3s ease';
+
+        if(selectedPoi === p.n){
+          c.setAttribute('stroke', '#e9eff6');
+          c.setAttribute('stroke-width', '2.5');
+        }
+
+        c.addEventListener('click', function(){
+          selectedPoi = (selectedPoi === p.n) ? null : p.n;
+          render();
+        });
+        c.addEventListener('keydown', function(ev){
+          if(ev.key === 'Enter' || ev.key === ' '){
+            ev.preventDefault();
+            selectedPoi = (selectedPoi === p.n) ? null : p.n;
+            render();
+          }
+        });
+
+        var title = document.createElementNS(svgNS, 'title');
+        title.textContent = p.n + ' · ' + TYPE_LABEL[p.t] + ' · 需求指数 ' + row.score;
+        c.appendChild(title);
+
+        gDots.appendChild(c);
+      });
+
+      // 起点标记
+      if(startPoint){
+        var sp = POIS.filter(function(p){ return p.n === startPoint; })[0];
+        if(sp){
+          var sx = px(sp.lng);
+          var sy = py(sp.lat);
+          var ring = document.createElementNS(svgNS, 'circle');
+          ring.setAttribute('cx', sx);
+          ring.setAttribute('cy', sy);
+          ring.setAttribute('r', 14);
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', '#6fb3ff');
+          ring.setAttribute('stroke-width', '2');
+          ring.setAttribute('stroke-dasharray', '4 3');
+          gDots.appendChild(ring);
+
+          var me = document.createElementNS(svgNS, 'circle');
+          me.setAttribute('cx', sx);
+          me.setAttribute('cy', sy);
+          me.setAttribute('r', 3.5);
+          me.setAttribute('fill', '#6fb3ff');
+          gDots.appendChild(me);
+        }
+      }
+
+      // 标名称：遍历前 16 名，位置太近就跳过，最多落 8 个
+      var placed = [];
+      var labelCount = 0;
+      scored.slice(0, 16).forEach(function(row){
+        if(labelCount >= 8) return;
+        var p = row.poi;
+        var tx = px(p.lng) + 10;
+        var ty = py(p.lat) + 4;
+        var crowded = placed.some(function(q){
+          return Math.abs(q.x - tx) < 62 && Math.abs(q.y - ty) < 15;
+        });
+        if(crowded) return;
+        placed.push({x:tx, y:ty});
+        labelCount += 1;
+
+        var t = document.createElementNS(svgNS, 'text');
+        t.setAttribute('x', tx);
+        t.setAttribute('y', ty);
+        t.setAttribute('fill', '#c9d6e4');
+        t.setAttribute('font-size', '12');
+        t.setAttribute('font-family', 'system-ui, sans-serif');
+        t.setAttribute('paint-order', 'stroke');
+        t.setAttribute('stroke', '#0b0f14');
+        t.setAttribute('stroke-width', '3');
+        t.setAttribute('stroke-linejoin', 'round');
+        t.textContent = p.n;
+        gLabels.appendChild(t);
+      });
+    }
+
+    /* ============ 渲染：侧栏 ============ */
+
+    var rankList = document.getElementById('rankList');
+    var eventList = document.getElementById('eventList');
+    var mapNote = document.getElementById('mapNote');
+
+    var rankHint = document.getElementById('rankHint');
+
+    function renderRank(rows){
+      rankList.innerHTML = '';
+      rankHint.textContent = startPoint
+        ? '已按「需求密度 ÷ 空驶距离」折算，分数为需求指数'
+        : '按需求密度排序，未计空驶成本';
+      rows.slice(0, 7).forEach(function(row, i){
+        var li = document.createElement('li');
+
+        var idx = document.createElement('span');
+        idx.className = 'idx';
+        idx.textContent = i + 1;
+
+        var extra = TYPE_LABEL[row.poi.t];
+        if(row.dist !== null && row.dist !== undefined){
+          extra += ' · ' + row.dist.toFixed(1) + 'km';
+        }
+
+        var nm = document.createElement('span');
+        nm.className = 'nm';
+        nm.innerHTML = row.poi.n + '<small>' + extra + '</small>';
+
+        var sc = document.createElement('span');
+        sc.className = 'score ' + row.level;
+        sc.textContent = row.score;
+
+        li.appendChild(idx);
+        li.appendChild(nm);
+        li.appendChild(sc);
+        rankList.appendChild(li);
+      });
+    }
+
+    function renderEvents(d){
+      var events = getEvents(d);
+      eventList.innerHTML = '';
+      if(events.length === 0){
+        var li0 = document.createElement('li');
+        li0.className = 'calm';
+        li0.innerHTML = '<strong>没有明显的额外变量。</strong>按常规通勤规律走，早晚高峰照常。';
+        eventList.appendChild(li0);
+        return;
+      }
+      events.forEach(function(e){
+        var li = document.createElement('li');
+        li.innerHTML = '<strong>' + e.label + '</strong>：' + e.note;
+        eventList.appendChild(li);
+      });
+    }
+
+    /* ============ 渲染：补充活动 ============ */
+
+    var evPlace = document.getElementById('evPlace');
+    var evType = document.getElementById('evType');
+    var btnAdd = document.getElementById('btnAdd');
+    var customTags = document.getElementById('customTags');
+    var startSel = document.getElementById('startSel');
+
+    startSel.addEventListener('change', function(){
+      startPoint = startSel.value || null;
+      render();
+    });
+
+    function fillPlaceSelect(sel, onlyTypes){
+      var groups = [
+        {t:'hub', label:'交通枢纽'},
+        {t:'venue', label:'场馆'},
+        {t:'campus', label:'高校'},
+        {t:'business', label:'商圈办公'},
+        {t:'living', label:'居住区'}
+      ];
+      if(onlyTypes){
+        groups = groups.filter(function(g){ return onlyTypes.indexOf(g.t) >= 0; });
+      }
+      groups.forEach(function(g){
+        var og = document.createElement('optgroup');
+        og.label = g.label;
+        POIS.filter(function(p){ return p.t === g.t; }).forEach(function(p){
+          var o = document.createElement('option');
+          o.value = p.n;
+          o.textContent = p.n;
+          og.appendChild(o);
+        });
+        sel.appendChild(og);
+      });
+    }
+
+    function buildPlaceOptions(){
+      fillPlaceSelect(evPlace, ['venue', 'campus', 'business']);
+      fillPlaceSelect(startSel);
+    }
+
+    function renderCustomTags(){
+      var key = dateKey(dateAt(state.dayOffset));
+      customTags.innerHTML = '';
+      state.customEvents.forEach(function(ce, i){
+        if(ce.date !== key) return;
+        var span = document.createElement('span');
+        span.className = 'tag';
+        span.innerHTML = CUSTOM_TYPES[ce.type].label + ' · ' + ce.place;
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.setAttribute('aria-label', '删除 ' + ce.place + ' 的活动');
+        x.textContent = '×';
+        x.addEventListener('click', function(){
+          state.customEvents.splice(i, 1);
+          render();
+        });
+        span.appendChild(x);
+        customTags.appendChild(span);
+      });
+    }
+
+    btnAdd.addEventListener('click', function(){
+      var key = dateKey(dateAt(state.dayOffset));
+      var place = evPlace.value;
+      var type = evType.value;
+      if(!place) return;
+      var dup = state.customEvents.some(function(ce){
+        return ce.date === key && ce.place === place && ce.type === type;
+      });
+      if(dup) return;
+      state.customEvents.push({date:key, place:place, type:type});
+      render();
+    });
+
+    /* ============ 主渲染 ============ */
+
+    function render(){
+      var d = dateAt(state.dayOffset);
+      var scored = scoreAll(d, state.slotIndex, state.weather);
+
+      drawDots(scored);
+      renderRank(rankRows(scored));
+      renderEvents(d);
+      renderCustomTags();
+
+      var wx = WEATHERS.filter(function(w){ return w.id === state.weather; })[0];
+      var noteText = SLOTS[state.slotIndex].name + ' ' + SLOTS[state.slotIndex].label + ' · ' + wx.label;
+      if(selectedPoi){
+        var hit = scored.filter(function(r){ return r.poi.n === selectedPoi; })[0];
+        if(hit){
+          noteText = hit.poi.n + ' · ' + TYPE_LABEL[hit.poi.t] + ' · 需求指数 ' + hit.score;
+        }
+      }
+      mapNote.textContent = noteText;
+    }
+
+    /* ============ 初始化 ============ */
+
+    buildControls();
+    buildPlaceOptions();
+    drawBase();
+    render();
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function(){
+      if(resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function(){ render(); }, 180);
+    });
+
+  }catch(err){
+    if(window.console && console.error) console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
